@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from schemas import CardCreate, CardResponse, CardUpdate
 from services.card_service import CardService
 from sqlalchemy.orm import Session
+from ai.card_agent import card_agent
 
 router = APIRouter(prefix="/cards", tags=["Cards"])
 service = CardService()
@@ -35,3 +36,25 @@ def eliminar_tarjeta(card_id: int, db: Session = Depends(get_db)):
     if not eliminado:
         raise HTTPException(status_code=404, detail="Tarjeta no encontrada")
     return None
+
+@router.post("/{card_id}/analyze")
+def analizar_tarjeta(card_id:int, db: Session= Depends(get_db)):
+    card = service.get_card_by_id(db,card_id)
+    if card is None:
+        raise HTTPException(status_code=404,detail="Tarjeta no encontrada")
+    resultado = card_agent.invoke({
+        "titulo":card.titulo,
+        "contenido": card.contenido,
+        "prioridad": card.prioridad,
+        "tags": card.tags,
+        "resumen": "",
+        "obsidian_md":"",
+    })
+    return {
+        "card_id": card.id,
+        "prioridad_sugerida": resultado["prioridad"],
+        "tags_sugeridos": resultado["tags"],
+        "obsidian_md": resultado["obsidian_md"]
+    }
+
+    
