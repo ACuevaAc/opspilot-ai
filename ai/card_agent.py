@@ -1,5 +1,14 @@
 from typing import Literal, TypedDict
 from langgraph.graph import StateGraph, START, END
+import os
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
+from pydantic import BaseModel, Field
+
+class ClasificacionLLM(BaseModel):
+    prioridad: Literal["baja","media","alta"] = Field(description="Prioridad sugerida segun el impacto tecnico o urgencia")
+    tags: list[str] = Field(description="De 1 a 4 etiquetas cortas en minuscula y sin espacios, (ej: redis,cache,sql)")
+    resumen: str = Field(description="Resumen claro en una sola frase corta de la idea")
 
 class CardAgentState(TypedDict):
     titulo: str
@@ -8,6 +17,10 @@ class CardAgentState(TypedDict):
     tags: str
     resumen: str
     obsidian_md: str
+
+llm = ChatOpenAI(model="gpt-4o-mini",temperature=0)
+llm_estructurado= llm.with_structured_output(ClasificacionLLM)
+
 def clasificar_rapido(state: CardAgentState) -> dict: 
     texto= f"{state['titulo']} {state['contenido']}".lower()
     
@@ -25,11 +38,25 @@ def clasificar_rapido(state: CardAgentState) -> dict:
         "resumen": resumen, 
     }
 def clasificar_con_llm(state: CardAgentState) -> dict:
-    return {
-        "tags":"por-revisar",
-        "prioridad": state["prioridad"],
-        "resumen": state["resumen"],
-    }
+    prompt = (
+        f"Clasifica esta nota tecnica de un ingeniero de Cloud/IA. \n"
+        f"Titulo: {state['titulo']}\n"
+        f"Contenido: {state['contenido']}"
+    )
+    try:
+        resultado: ClasificacionLLM = llm_estructurado.invoke(prompt)
+        return {
+            "prioridad":resultado.prioridad,
+            "tags":",".join(t.lower().strip() for t in resultado.tags),
+            "resumen": resultado.tags
+        }
+    except Exception:
+        return {
+            "prioridad": state["prioridad"],
+            "tags": "general",
+            "resumen": state["resumen"]
+        }  
+
 def decidir_siguiente_paso(state: CardAgentState) -> Literal["obsidian","clasificar_con_llm"]:
     if state["tags"]:
         return "obsidian"
