@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
+from ai.rag_obsidian import buscar_notas_relacionadas
 
 class ClasificacionLLM(BaseModel):
     prioridad: Literal["baja","media","alta"] = Field(description="Prioridad sugerida segun el impacto tecnico o urgencia")
@@ -17,10 +18,15 @@ class CardAgentState(TypedDict):
     tags: str
     resumen: str
     obsidian_md: str
+    notas_relacionadas: list[dict]
 
 llm = ChatOpenAI(model="gpt-4o-mini",temperature=0)
 llm_estructurado= llm.with_structured_output(ClasificacionLLM)
 
+def buscar_contexto_obsidian(state: CardAgentState) -> dict:
+    consulta= f"{state['titulo']} {state['contenido']}"
+    notas= buscar_notas_relacionadas(consulta,k=2)
+    return {"notas_relacionadas": notas}
 def clasificar_rapido(state: CardAgentState) -> dict: 
     texto= f"{state['titulo']} {state['contenido']}".lower()
     
@@ -38,10 +44,15 @@ def clasificar_rapido(state: CardAgentState) -> dict:
         "resumen": resumen, 
     }
 def clasificar_con_llm(state: CardAgentState) -> dict:
+    contexto = "\n".join(
+        f"- [[{n['archivo']}]]: {n['contenido'][:250]}"
+        for n in state["notas_relacionadas"] 
+    ) or "Sin notas relacionadas."
     prompt = (
         f"Clasifica esta nota tecnica de un ingeniero de Cloud/IA. \n"
         f"Titulo: {state['titulo']}\n"
         f"Contenido: {state['contenido']}"
+        f"Contexto de mis apuntes previos en obsidian:\n{contexto}"
     )
     try:
         resultado: ClasificacionLLM = llm_estructurado.invoke(prompt)
@@ -66,6 +77,12 @@ def generar_markdown_obsidian(state: CardAgentState) -> dict:
 
     tags_lista = ["-".join(t.lower().split()) for t in state.get("tags", "").split(",") if t.strip()]
     tags_yaml = "\n".join(f"  - {t}" for t in tags_lista) if tags_lista else "  []"
+    archivos_unicos= list(dict.fromkeys(n["archivo"] for n in state['notas_relacionadas']))
+    seccion_links= (
+        "\n## Notas relacionadas\n" + "\n".join(f"- [[{a}]]" for a in archivos_unicos) +"\n"
+        if archivos_unicos
+        else ""
+    )
     md = (
         f"---\n"
         f"titulo: \"{state['titulo']}\"\n"
@@ -76,17 +93,24 @@ def generar_markdown_obsidian(state: CardAgentState) -> dict:
         f"# {state['titulo']}\n\n"
         f"> **Resumen:** {state['resumen']}\n\n"
         f"## Contenido original\n{state['contenido']}\n"
+        f"{seccion_links}"
     )
     return {"obsidian_md":md}
 
 builder = StateGraph(CardAgentState)
-builder.add_node("clasificar_rapido",clasificar_rapido)
-builder.add_node("clasificar_con_llm",clasificar_con_llm)
-builder.add_node("obsidian",generar_markdown_obsidian)
 
-builder.add_edge(START, "clasificar_rapido")
-builder.add_conditional_edges("clasificar_rapido",decidir_siguiente_paso)
-builder.add_edge("clasificar_con_llm","obsidian")
-builder.add_edge("obsidian",END)
 
-card_agent= builder.compile()
+builder.add_node("buscar_rag", buscar_contexto_obsidian)
+builder.add_node("clasificar_rapido", clasificar_rapido)
+builder.add_node("clasificar_con_llm", clasificar_con_llm)
+builder.add_node("obsidian", generar_markdown_obsidian)
+
+builder.add_edge(START, "buscar_rag")
+builder.add_edge("buscar_rag", "clasificar_rapido")
+
+builder.add_conditional_edges("clasificar_rapido", decidir_siguiente_paso)
+builder.add_edge("clasificar_con_llm", "obsidian")
+builder.add_edge("obsidian", END)
+
+card_agent = builder.compile()
+

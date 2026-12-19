@@ -2,3 +2,7 @@
 __pycache__
 app.db
 .env
+.chroma_db/
+.vault/
+vault/
+chroma_db/

@@ -4,6 +4,7 @@ from schemas import CardCreate, CardResponse, CardUpdate
 from services.card_service import CardService
 from sqlalchemy.orm import Session
 from ai.card_agent import card_agent
+from ai.rag_obsidian import indexar_boveda
 
 router = APIRouter(prefix="/cards", tags=["Cards"])
 service = CardService()
@@ -49,21 +50,26 @@ def analizar_tarjeta(card_id:int, db: Session= Depends(get_db)):
         "tags": card.tags,
         "resumen": card.resumen_ia,
         "obsidian_md":card.obsidian_md,
+        "notas_relacionadas":[]
     })
 
     card.prioridad= resultado.get("prioridad",card.prioridad)
     card.tags= resultado.get("tags",card.tags)
-    card.resumen_ia= resultado.get("resumen_ia",card.resumen_ia)
+    card.resumen_ia= resultado.get("resumen",card.resumen_ia)
     card.obsidian_md = resultado.get("obsidian_md",card.obsidian_md)
 
     db.commit()
-    db.fresh(card)
+    db.refresh(card)
     return {
         "card_id": card.id,
         "prioridad_sugerida": card.prioridad,
         "tags_sugeridos": card.tags,
-        "resumen_ia": card.resumen_ia,
-        "obsidian_md": card.obsidian_md
+        "resumen_ia": card.resumen_ia or "",
+        "obsidian_md": card.obsidian_md or ""
     }
+@router.post("/rag/index")
+def reindexar_obsidian():
+    chunks_indexados= indexar_boveda()
+    return {"estado":"ok","chunks_indexados":chunks_indexados}
 
     
