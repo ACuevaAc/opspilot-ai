@@ -20,5 +20,7 @@ class CardResponse(BaseModel):
     estado: str
     prioridad: str
     tags: str
+    resumen_ia: str
+    obsidian_md: str
     creado_en: datetime
     model_config = ConfigDict(from_attributes=True)

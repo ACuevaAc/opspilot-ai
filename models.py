@@ -10,4 +10,6 @@ class CardDB(Base):
     estado= Column(String, default="inbox") # Inbox, todo, doing
     prioridad= Column(String,default="media") # baja, media, alta
     tags= Column(String, default="")
+    resumen_ia = Column(String, nullable=True) # True por si habia alguna de antes que no de eerror
+    obsidian_md = Column(String, nullable=True)
     creado_en= Column(DateTime, default=datetime.utcnow)

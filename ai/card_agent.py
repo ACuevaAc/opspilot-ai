@@ -48,7 +48,7 @@ def clasificar_con_llm(state: CardAgentState) -> dict:
         return {
             "prioridad":resultado.prioridad,
             "tags":",".join(t.lower().strip() for t in resultado.tags),
-            "resumen": resultado.tags
+            "resumen": resultado.resumen
         }
     except Exception:
         return {
@@ -63,9 +63,9 @@ def decidir_siguiente_paso(state: CardAgentState) -> Literal["obsidian","clasifi
     return "clasificar_con_llm"
 
 def generar_markdown_obsidian(state: CardAgentState) -> dict:
-    tags_lista= [t.strip() for t in state["tags"].split(",") if t.strip()]
-    tags_yaml = "\n".join(f" - {t}" for t in tags_lista)
 
+    tags_lista = ["-".join(t.lower().split()) for t in state.get("tags", "").split(",") if t.strip()]
+    tags_yaml = "\n".join(f"  - {t}" for t in tags_lista) if tags_lista else "  []"
     md = (
         f"---\n"
         f"titulo: \"{state['titulo']}\"\n"

@@ -47,14 +47,23 @@ def analizar_tarjeta(card_id:int, db: Session= Depends(get_db)):
         "contenido": card.contenido,
         "prioridad": card.prioridad,
         "tags": card.tags,
-        "resumen": "",
-        "obsidian_md":"",
+        "resumen": card.resumen_ia,
+        "obsidian_md":card.obsidian_md,
     })
+
+    card.prioridad= resultado.get("prioridad",card.prioridad)
+    card.tags= resultado.get("tags",card.tags)
+    card.resumen_ia= resultado.get("resumen_ia",card.resumen_ia)
+    card.obsidian_md = resultado.get("obsidian_md",card.obsidian_md)
+
+    db.commit()
+    db.fresh(card)
     return {
         "card_id": card.id,
-        "prioridad_sugerida": resultado["prioridad"],
-        "tags_sugeridos": resultado["tags"],
-        "obsidian_md": resultado["obsidian_md"]
+        "prioridad_sugerida": card.prioridad,
+        "tags_sugeridos": card.tags,
+        "resumen_ia": card.resumen_ia,
+        "obsidian_md": card.obsidian_md
     }
 
     
